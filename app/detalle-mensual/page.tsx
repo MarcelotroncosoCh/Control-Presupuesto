@@ -2,17 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { budgetHistory, monthNames } from "../budget-data";
+import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry } from "../budget-types";
 import { exportMonthlyExcel, exportMonthlyPdf, type MonthlyExportRow } from "../export-files";
 
-type YearKey = keyof typeof budgetHistory;
-type Entry = {
-  id: number;
-  month: number;
-  accountName: string;
-  amount: number;
-  note: string;
-  createdAt: string;
-};
+const staticHistory = budgetHistory as unknown as Record<string, readonly BudgetAccount[]>;
 
 const money = (value: number) =>
   new Intl.NumberFormat("es-CL", {
@@ -22,39 +15,55 @@ const money = (value: number) =>
   }).format(value);
 
 export default function MonthlyDetail() {
-  const [year, setYear] = useState<YearKey>("2026");
+  const [year, setYear] = useState("2026");
   const [query, setQuery] = useState("");
   const [selectedMonth, setSelectedMonth] = useState(0);
-  const [entries, setEntries] = useState<Entry[]>([]);
+  const [entries, setEntries] = useState<ExpenseEntry[]>([]);
+  const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
+  const [activeYear, setActiveYear] = useState(2026);
   const [showForm, setShowForm] = useState(false);
-  const [editingEntry, setEditingEntry] = useState<Entry | null>(null);
+  const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    fetch("/api/expenses")
-      .then((response) => response.json())
-      .then((data) => setEntries(data.entries ?? []))
-      .catch(() => setEntries([]));
+    Promise.all([
+      fetch("/api/expenses").then((response) => response.json()),
+      fetch("/api/budgets").then((response) => response.json()),
+    ]).then(([expenseData, budgetData]) => {
+      setEntries(expenseData.entries ?? []);
+      setCustomYears(budgetData.years ?? []);
+      setActiveYear(budgetData.activeYear ?? 2026);
+    }).catch(() => setEntries([]));
   }, []);
 
+  const history = useMemo(
+    () => ({ ...staticHistory, ...customYearsToHistory(customYears) }),
+    [customYears],
+  );
+  const years = useMemo(
+    () => Object.keys(history).sort((a, b) => Number(b) - Number(a)),
+    [history],
+  );
+  const selectedEntries = entries.filter((entry) => entry.year === Number(year));
+  const isActiveYear = Number(year) === activeYear;
+
   const accounts = useMemo(() => {
-    const base = budgetHistory[year].map((account) => ({
+    const base = (history[year] ?? []).map((account) => ({
       ...account,
       months: [...account.months] as number[],
       spent: account.spent,
     }));
 
-    if (year === "2026") {
-      for (const entry of entries) {
+    for (const entry of selectedEntries) {
         const account = base.find((item) => item.name === entry.accountName);
         if (account) {
           account.months[entry.month] = (account.months[entry.month] ?? 0) + entry.amount;
           account.spent += entry.amount;
         }
-      }
-
+    }
+    if (selectedEntries.length > 0 || Number(year) >= 2026) {
       const salary = base.find((item) => item.group === "salary");
       const salaryOffice = base.find((item) => item.name === "CARGO A CTA SUELDO OFICINA");
       const workFees = base.find((item) => item.group === "honorarios_obra");
@@ -67,7 +76,7 @@ export default function MonthlyDetail() {
     }
 
     return base;
-  }, [year, entries]);
+  }, [history, year, selectedEntries]);
 
   const tableRows = accounts.filter((item) =>
     `${item.code} ${item.name}`.toLowerCase().includes(query.toLowerCase()),
@@ -86,7 +95,7 @@ export default function MonthlyDetail() {
     setShowForm(true);
   }
 
-  function openEditEntry(entry: Entry) {
+  function openEditEntry(entry: ExpenseEntry) {
     setEditingEntry(entry);
     setShowForm(true);
   }
@@ -100,6 +109,7 @@ export default function MonthlyDetail() {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         id: editingEntry?.id,
+        year: Number(year),
         accountName: form.get("accountName"),
         month: Number(form.get("month")),
         amount: Number(form.get("amount")),
@@ -124,7 +134,7 @@ export default function MonthlyDetail() {
     window.setTimeout(() => setNotice(""), 4500);
   }
 
-  async function deleteExpense(entry: Entry) {
+  async function deleteExpense(entry: ExpenseEntry) {
     if (!window.confirm(`¿Eliminar el registro de ${entry.accountName} por ${money(entry.amount)}?`)) return;
     setDeletingId(entry.id);
     const response = await fetch("/api/expenses", {
@@ -156,6 +166,7 @@ export default function MonthlyDetail() {
           <a className="nav-item active" href="/detalle-mensual"><span>▦</span>Detalle mensual</a>
           <a className="nav-item" href="/#cuentas"><span>▦</span>Cuentas</a>
           <a className="nav-item" href="/#movimientos"><span>⇄</span>Movimientos</a>
+          <a className="nav-item" href="/configuracion"><span>⚙</span>Configurar años</a>
         </nav>
         <div className="sidebar-bottom">
           <div className="method-note">
@@ -177,27 +188,27 @@ export default function MonthlyDetail() {
             <p className="subtitle">Detalle mensual independiente del dashboard principal</p>
           </div>
           <div className="top-actions">
-            {year === "2026" && <button className="primary-button" onClick={openNewEntry}>＋ Registrar gasto</button>}
+            {isActiveYear && <button className="primary-button" onClick={openNewEntry}>＋ Registrar gasto</button>}
             <a className="primary-button page-link-button" href="/">← Volver al dashboard</a>
           </div>
         </header>
 
         <div className="year-switcher" aria-label="Seleccionar año">
-          {(["2026", "2025", "2024"] as YearKey[]).map((item) => (
+          {years.map((item) => (
             <button
               key={item}
               className={year === item ? "selected" : ""}
               onClick={() => setYear(item)}
             >
               <span>{item}</span>
-              <small>{item === "2026" ? "En ejecución" : "Cerrado"}</small>
+              <small>{getYearStatus(Number(item), customYears, activeYear) === "active" ? "En ejecución" : getYearStatus(Number(item), customYears, activeYear) === "draft" ? "En preparación" : "Cerrado"}</small>
             </button>
           ))}
           <div className="year-status">
-            <i className={year === "2026" ? "live-dot" : "closed-dot"} />
-            {year === "2026"
+            <i className={isActiveYear ? "live-dot" : "closed-dot"} />
+            {isActiveYear
               ? "Año activo · incluye los gastos registrados en la aplicación"
-              : "Año histórico · solo lectura"}
+              : getYearStatus(Number(year), customYears, activeYear) === "draft" ? "Año en preparación · aún no recibe gastos" : "Año histórico · solo lectura"}
           </div>
         </div>
 
@@ -296,20 +307,20 @@ export default function MonthlyDetail() {
           </div>
         </section>
 
-        {year === "2026" && <section className="panel management-panel" id="movimientos">
+        {isActiveYear && <section className="panel management-panel" id="movimientos">
           <div className="panel-header">
             <div>
               <h2>Registros agregados en la aplicación</h2>
               <p>Puedes editar o eliminar solamente los movimientos ingresados desde la aplicación</p>
             </div>
-            <span className="movement-count">{entries.length} registros</span>
+            <span className="movement-count">{selectedEntries.length} registros</span>
           </div>
-          {entries.length > 0 ? (
+          {selectedEntries.length > 0 ? (
             <div className="table-scroll">
               <table className="movement-table">
                 <thead><tr><th>Mes</th><th>Cuenta</th><th>Descripción</th><th>Monto</th><th>Fecha</th><th>Acciones</th></tr></thead>
                 <tbody>
-                  {entries.map((entry) => (
+                  {selectedEntries.map((entry) => (
                     <tr key={entry.id}>
                       <td>{monthNames[entry.month]}</td>
                       <td><b>{entry.accountName}</b></td>
@@ -343,7 +354,7 @@ export default function MonthlyDetail() {
         <form key={editingEntry?.id ?? "new"} className="modal" onSubmit={saveExpense} onMouseDown={(event) => event.stopPropagation()}>
           <div className="modal-header">
             <div>
-              <p className="eyebrow">EJECUCIÓN 2026</p>
+              <p className="eyebrow">EJECUCIÓN {year}</p>
               <h2>{editingEntry ? "Editar registro" : "Registrar gasto"}</h2>
               <p>Ingresa el monto positivo. La aplicación actualizará automáticamente el presupuesto.</p>
             </div>
@@ -352,7 +363,7 @@ export default function MonthlyDetail() {
           <label>Cuenta
             <select name="accountName" required defaultValue={editingEntry?.accountName ?? ""}>
               <option value="">Seleccionar cuenta</option>
-              {budgetHistory["2026"].filter((item) => item.group !== "salary").map((item) => (
+              {accounts.filter((item) => item.group !== "salary").map((item) => (
                 <option key={item.name} value={item.name}>{item.code ? `${item.code} · ` : ""}{item.name}</option>
               ))}
             </select>

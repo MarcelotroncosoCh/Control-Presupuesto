@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const expenseEntries = sqliteTable("expense_entries", {
   id: integer("id").primaryKey({ autoIncrement: true }),
@@ -11,3 +11,25 @@ export const expenseEntries = sqliteTable("expense_entries", {
   createdBy: text("created_by").notNull().default(""),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+export const budgetYears = sqliteTable("budget_years", {
+  year: integer("year").primaryKey(),
+  status: text("status").notNull().default("draft"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+export const budgetAccounts = sqliteTable(
+  "budget_accounts",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    year: integer("year").notNull(),
+    code: text("code").notNull().default(""),
+    name: text("name").notNull(),
+    group: text("group_name").notNull().default("regular"),
+    budget: integer("budget").notNull().default(0),
+    sortOrder: integer("sort_order").notNull().default(0),
+  },
+  (table) => [
+    uniqueIndex("budget_accounts_year_name_idx").on(table.year, table.name),
+  ],
+);

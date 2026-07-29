@@ -11,3 +11,39 @@ export function getDb() {
 
   return drizzle(env.DB, { schema });
 }
+
+export async function ensureDbSchema() {
+  if (!env.DB) {
+    throw new Error("Cloudflare D1 binding `DB` no está disponible.");
+  }
+
+  await env.DB.batch([
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS expense_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      account_name TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      note TEXT DEFAULT '' NOT NULL,
+      created_by TEXT DEFAULT '' NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS budget_years (
+      year INTEGER PRIMARY KEY NOT NULL,
+      status TEXT DEFAULT 'draft' NOT NULL,
+      created_at TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )`),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS budget_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      year INTEGER NOT NULL,
+      code TEXT DEFAULT '' NOT NULL,
+      name TEXT NOT NULL,
+      group_name TEXT DEFAULT 'regular' NOT NULL,
+      budget INTEGER DEFAULT 0 NOT NULL,
+      sort_order INTEGER DEFAULT 0 NOT NULL
+    )`),
+    env.DB.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS budget_accounts_year_name_idx ON budget_accounts (year, name)",
+    ),
+  ]);
+}

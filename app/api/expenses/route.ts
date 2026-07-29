@@ -1,14 +1,14 @@
 import { desc, eq } from "drizzle-orm";
-import { getDb } from "../../../db";
+import { ensureDbSchema, getDb } from "../../../db";
 import { expenseEntries } from "../../../db/schema";
 
 export async function GET() {
   try {
+    await ensureDbSchema();
     const db = getDb();
     const entries = await db
       .select()
       .from(expenseEntries)
-      .where(eq(expenseEntries.year, 2026))
       .orderBy(desc(expenseEntries.createdAt), desc(expenseEntries.id));
     return Response.json({ entries });
   } catch (error) {
@@ -23,20 +23,23 @@ export async function POST(request: Request) {
       accountName?: string;
       amount?: number;
       note?: string;
+      year?: number;
     };
+    const year = Math.round(Number(payload.year) || 2026);
     const month = Number(payload.month);
     const amount = Math.round(Number(payload.amount));
     const accountName = payload.accountName?.trim() ?? "";
     const note = payload.note?.trim() ?? "";
 
-    if (!accountName || !Number.isInteger(month) || month < 0 || month > 11 || !Number.isFinite(amount) || amount <= 0) {
-      return Response.json({ error: "Revisa la cuenta, el mes y el monto." }, { status: 400 });
+    if (!Number.isInteger(year) || year < 2026 || !accountName || !Number.isInteger(month) || month < 0 || month > 11 || !Number.isFinite(amount) || amount <= 0) {
+      return Response.json({ error: "Revisa el año, la cuenta, el mes y el monto." }, { status: 400 });
     }
 
+    await ensureDbSchema();
     const db = getDb();
     const [entry] = await db
       .insert(expenseEntries)
-      .values({ year: 2026, month, accountName, amount, note })
+      .values({ year, month, accountName, amount, note })
       .returning();
     return Response.json({ entry }, { status: 201 });
   } catch (error) {
@@ -63,6 +66,7 @@ export async function PATCH(request: Request) {
       return Response.json({ error: "Revisa el registro, la cuenta, el mes y el monto." }, { status: 400 });
     }
 
+    await ensureDbSchema();
     const db = getDb();
     const [entry] = await db
       .update(expenseEntries)
@@ -85,6 +89,7 @@ export async function DELETE(request: Request) {
       return Response.json({ error: "El registro seleccionado no es válido." }, { status: 400 });
     }
 
+    await ensureDbSchema();
     const db = getDb();
     const [deleted] = await db
       .delete(expenseEntries)
