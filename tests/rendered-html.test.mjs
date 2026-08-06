@@ -35,3 +35,20 @@ test("persists configurable years and budgets in D1", async () => {
   assert.match(budgetRoute, /action === "activate"/);
   assert.match(database, /CREATE TABLE IF NOT EXISTS budget_years/);
 });
+
+test("allows persistent corrections to imported monthly amounts", async () => {
+  const [detail, dashboard, route, migration] = await Promise.all([
+    readFile(new URL("../app/detalle-mensual/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/monthly-overrides/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0002_deep_iron_monger.sql", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(detail, /Editar monto cargado/);
+  assert.match(detail, /Restaurar original/);
+  assert.match(detail, /\/api\/monthly-overrides/);
+  assert.match(dashboard, /override\.amount/);
+  assert.match(route, /onConflictDoUpdate/);
+  assert.match(migration, /CREATE TABLE `monthly_overrides`/);
+  assert.match(migration, /monthly_overrides_year_account_month_idx/);
+});

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { budgetHistory, monthNames } from "./budget-data";
-import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry } from "./budget-types";
+import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry, type MonthlyOverride } from "./budget-types";
 
 const staticHistory = budgetHistory as unknown as Record<string, readonly BudgetAccount[]>;
 
@@ -16,6 +16,7 @@ export default function Home() {
   const [showForm, setShowForm] = useState(false);
   const [entries, setEntries] = useState<ExpenseEntry[]>([]);
   const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
+  const [overrides, setOverrides] = useState<MonthlyOverride[]>([]);
   const [activeYear, setActiveYear] = useState(2026);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -24,10 +25,12 @@ export default function Home() {
     Promise.all([
       fetch("/api/expenses").then((response) => response.json()),
       fetch("/api/budgets").then((response) => response.json()),
-    ]).then(([expenseData, budgetData]) => {
+      fetch("/api/monthly-overrides").then((response) => response.json()),
+    ]).then(([expenseData, budgetData, overrideData]) => {
       setEntries(expenseData.entries ?? []);
       setCustomYears(budgetData.years ?? []);
       setActiveYear(budgetData.activeYear ?? 2026);
+      setOverrides(overrideData.overrides ?? []);
     }).catch(() => setEntries([]));
   }, []);
 
@@ -48,6 +51,13 @@ export default function Home() {
       months: [...account.months] as number[],
       spent: account.spent,
     }));
+    for (const override of overrides.filter((item) => item.year === Number(year))) {
+      const account = base.find((item) => item.name === override.accountName);
+      if (account) account.months[override.month] = override.amount;
+    }
+    for (const account of base) {
+      account.spent = account.months.reduce((sum, value) => sum + value, 0);
+    }
     for (const entry of selectedYearEntries) {
         const account = base.find((item) => item.name === entry.accountName);
         if (account) {
@@ -65,7 +75,7 @@ export default function Home() {
       }
     }
     return base;
-  }, [history, year, selectedYearEntries]);
+  }, [history, year, selectedYearEntries, overrides]);
 
   const calculationRows = accounts.filter((item) => item.group !== "salary");
   const workFees = calculationRows.find((item) => item.group === "honorarios_obra");

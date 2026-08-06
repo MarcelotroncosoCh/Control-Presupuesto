@@ -33,3 +33,22 @@ export const budgetAccounts = sqliteTable(
     uniqueIndex("budget_accounts_year_name_idx").on(table.year, table.name),
   ],
 );
+
+export const monthlyOverrides = sqliteTable(
+  "monthly_overrides",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    year: integer("year").notNull(),
+    month: integer("month").notNull(),
+    accountName: text("account_name").notNull(),
+    amount: integer("amount").notNull(),
+    updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("monthly_overrides_year_account_month_idx").on(
+      table.year,
+      table.accountName,
+      table.month,
+    ),
+  ],
+);

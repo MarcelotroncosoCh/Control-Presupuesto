@@ -2,10 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { budgetHistory, monthNames } from "../budget-data";
-import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry } from "../budget-types";
+import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry, type MonthlyOverride } from "../budget-types";
 import { exportMonthlyExcel, exportMonthlyPdf, type MonthlyExportRow } from "../export-files";
 
 const staticHistory = budgetHistory as unknown as Record<string, readonly BudgetAccount[]>;
+
+type LoadedAmountEdit = {
+  year: number;
+  month: number;
+  accountName: string;
+  code: string;
+  originalAmount: number;
+  loadedAmount: number;
+  addedAmount: number;
+};
 
 const money = (value: number) =>
   new Intl.NumberFormat("es-CL", {
@@ -20,9 +30,11 @@ export default function MonthlyDetail() {
   const [selectedMonth, setSelectedMonth] = useState(0);
   const [entries, setEntries] = useState<ExpenseEntry[]>([]);
   const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
+  const [overrides, setOverrides] = useState<MonthlyOverride[]>([]);
   const [activeYear, setActiveYear] = useState(2026);
   const [showForm, setShowForm] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
+  const [editingLoadedAmount, setEditingLoadedAmount] = useState<LoadedAmountEdit | null>(null);
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
@@ -31,10 +43,12 @@ export default function MonthlyDetail() {
     Promise.all([
       fetch("/api/expenses").then((response) => response.json()),
       fetch("/api/budgets").then((response) => response.json()),
-    ]).then(([expenseData, budgetData]) => {
+      fetch("/api/monthly-overrides").then((response) => response.json()),
+    ]).then(([expenseData, budgetData, overrideData]) => {
       setEntries(expenseData.entries ?? []);
       setCustomYears(budgetData.years ?? []);
       setActiveYear(budgetData.activeYear ?? 2026);
+      setOverrides(overrideData.overrides ?? []);
     }).catch(() => setEntries([]));
   }, []);
 
@@ -56,6 +70,13 @@ export default function MonthlyDetail() {
       spent: account.spent,
     }));
 
+    for (const override of overrides.filter((item) => item.year === Number(year))) {
+      const account = base.find((item) => item.name === override.accountName);
+      if (account) account.months[override.month] = override.amount;
+    }
+    for (const account of base) {
+      account.spent = account.months.reduce((sum, value) => sum + value, 0);
+    }
     for (const entry of selectedEntries) {
         const account = base.find((item) => item.name === entry.accountName);
         if (account) {
@@ -76,7 +97,7 @@ export default function MonthlyDetail() {
     }
 
     return base;
-  }, [history, year, selectedEntries]);
+  }, [history, year, selectedEntries, overrides]);
 
   const tableRows = accounts.filter((item) =>
     `${item.code} ${item.name}`.toLowerCase().includes(query.toLowerCase()),
@@ -153,6 +174,80 @@ export default function MonthlyDetail() {
     window.setTimeout(() => setNotice(""), 4500);
   }
 
+  function openLoadedAmount(account: BudgetAccount, month: number) {
+    const sourceAccount = (history[year] ?? []).find((item) => item.name === account.name);
+    const originalAmount = sourceAccount?.months[month] ?? 0;
+    const currentOverride = overrides.find(
+      (item) => item.year === Number(year) && item.accountName === account.name && item.month === month,
+    );
+    const addedAmount = selectedEntries
+      .filter((entry) => entry.accountName === account.name && entry.month === month)
+      .reduce((sum, entry) => sum + entry.amount, 0);
+    setEditingLoadedAmount({
+      year: Number(year),
+      month,
+      accountName: account.name,
+      code: account.code,
+      originalAmount,
+      loadedAmount: currentOverride?.amount ?? originalAmount,
+      addedAmount,
+    });
+  }
+
+  async function saveLoadedAmount(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingLoadedAmount) return;
+    setSaving(true);
+    const form = new FormData(event.currentTarget);
+    const response = await fetch("/api/monthly-overrides", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        year: editingLoadedAmount.year,
+        month: editingLoadedAmount.month,
+        accountName: editingLoadedAmount.accountName,
+        amount: Number(form.get("amount")),
+      }),
+    });
+    const data = await response.json();
+    setSaving(false);
+    if (!response.ok) {
+      setNotice(data.error ?? "No fue posible guardar la corrección.");
+      return;
+    }
+    setOverrides((current) => [
+      ...current.filter((item) => !(item.year === data.override.year && item.accountName === data.override.accountName && item.month === data.override.month)),
+      data.override,
+    ]);
+    setEditingLoadedAmount(null);
+    setNotice("Monto cargado corregido. Todos los totales fueron actualizados.");
+    window.setTimeout(() => setNotice(""), 4500);
+  }
+
+  async function restoreLoadedAmount() {
+    if (!editingLoadedAmount) return;
+    setSaving(true);
+    const response = await fetch("/api/monthly-overrides", {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(editingLoadedAmount),
+    });
+    const data = await response.json();
+    setSaving(false);
+    if (!response.ok) {
+      setNotice(data.error ?? "No fue posible restaurar el monto original.");
+      return;
+    }
+    setOverrides((current) => current.filter((item) => !(
+      item.year === editingLoadedAmount.year &&
+      item.accountName === editingLoadedAmount.accountName &&
+      item.month === editingLoadedAmount.month
+    )));
+    setEditingLoadedAmount(null);
+    setNotice("Se restauró el monto originalmente cargado.");
+    window.setTimeout(() => setNotice(""), 4500);
+  }
+
   return (
     <main className="app-shell">
       <aside className="sidebar">
@@ -216,7 +311,7 @@ export default function MonthlyDetail() {
           <div className="panel-header table-heading monthly-table-heading">
             <div>
               <h2>Detalle mensual por cuenta · {year}</h2>
-              <p>Presupuesto, gasto acumulado, saldo y movimientos de enero a diciembre</p>
+              <p>Haz clic en cualquier monto mensual para corregir el valor originalmente cargado</p>
             </div>
             <div className="monthly-filters">
               <div className="export-actions" aria-label="Exportar detalle mensual">
@@ -291,14 +386,28 @@ export default function MonthlyDetail() {
                       <td className={item.budget - item.spent < 0 ? "danger-text" : ""}>
                         {money(item.budget - item.spent)}
                       </td>
-                      {item.months.map((value, index) => (
-                        <td
-                          className={selectedMonth === index ? "selected-month-cell" : ""}
-                          key={`${item.name}-${index}`}
-                        >
-                          {value ? money(value) : "—"}
-                        </td>
-                      ))}
+                      {item.months.map((value, index) => {
+                        const isCorrected = overrides.some((override) =>
+                          override.year === Number(year) && override.accountName === item.name && override.month === index,
+                        );
+                        return (
+                          <td
+                            className={`${selectedMonth === index ? "selected-month-cell" : ""} ${isCorrected ? "corrected-month-cell" : ""}`}
+                            key={`${item.name}-${index}`}
+                          >
+                            {item.group === "salary" ? (value ? money(value) : "—") : (
+                              <button
+                                type="button"
+                                className="month-value-button"
+                                onClick={() => openLoadedAmount(item, index)}
+                                title={`Editar monto cargado de ${monthNames[index]}`}
+                              >
+                                {value ? money(value) : "—"}{isCorrected && <i aria-label="Monto corregido" />}
+                              </button>
+                            )}
+                          </td>
+                        );
+                      })}
                     </tr>
                   );
                 })}
@@ -388,6 +497,30 @@ export default function MonthlyDetail() {
           <div className="modal-actions">
             <button type="button" className="secondary-button" onClick={() => setShowForm(false)}>Cancelar</button>
             <button disabled={saving} className="primary-button">{saving ? "Guardando…" : editingEntry ? "Guardar cambios" : "Guardar gasto"}</button>
+          </div>
+        </form>
+      </div>}
+      {editingLoadedAmount && <div className="modal-backdrop" onMouseDown={() => setEditingLoadedAmount(null)}>
+        <form className="modal" onSubmit={saveLoadedAmount} onMouseDown={(event) => event.stopPropagation()}>
+          <div className="modal-header">
+            <div>
+              <p className="eyebrow">CORRECCIÓN {editingLoadedAmount.year}</p>
+              <h2>Editar monto cargado</h2>
+              <p>{editingLoadedAmount.code ? `${editingLoadedAmount.code} · ` : ""}{editingLoadedAmount.accountName} · {monthNames[editingLoadedAmount.month]}</p>
+            </div>
+            <button type="button" onClick={() => setEditingLoadedAmount(null)}>×</button>
+          </div>
+          <label>Monto mensual cargado
+            <input name="amount" required type="number" min="0" step="1" defaultValue={editingLoadedAmount.loadedAmount} />
+          </label>
+          <div className="loaded-amount-breakdown">
+            <div><span>Original del archivo</span><b>{money(editingLoadedAmount.originalAmount)}</b></div>
+            <div><span>Agregado desde la app</span><b>{money(editingLoadedAmount.addedAmount)}</b></div>
+            <p>La corrección reemplaza solo el monto cargado. Los registros agregados desde la aplicación se conservan.</p>
+          </div>
+          <div className="modal-actions split-actions">
+            <button type="button" className="restore-button" disabled={saving} onClick={restoreLoadedAmount}>Restaurar original</button>
+            <div><button type="button" className="secondary-button" onClick={() => setEditingLoadedAmount(null)}>Cancelar</button><button disabled={saving} className="primary-button">{saving ? "Guardando…" : "Guardar corrección"}</button></div>
           </div>
         </form>
       </div>}

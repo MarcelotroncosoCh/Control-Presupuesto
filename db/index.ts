@@ -45,5 +45,16 @@ export async function ensureDbSchema() {
     env.DB.prepare(
       "CREATE UNIQUE INDEX IF NOT EXISTS budget_accounts_year_name_idx ON budget_accounts (year, name)",
     ),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS monthly_overrides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      account_name TEXT NOT NULL,
+      amount INTEGER NOT NULL,
+      updated_at TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )`),
+    env.DB.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS monthly_overrides_year_account_month_idx ON monthly_overrides (year, account_name, month)",
+    ),
   ]);
 }

@@ -25,6 +25,15 @@ export type ExpenseEntry = {
   createdAt: string;
 };
 
+export type MonthlyOverride = {
+  id: number;
+  year: number;
+  month: number;
+  accountName: string;
+  amount: number;
+  updatedAt: string;
+};
+
 export function customYearsToHistory(years: BudgetYear[]) {
   return Object.fromEntries(
     years.map((item) => [String(item.year), item.accounts]),
@@ -36,4 +45,3 @@ export function getYearStatus(year: number, customYears: BudgetYear[], activeYea
   if (custom) return custom.status;
   return year === activeYear ? "active" : "closed";
 }
-
