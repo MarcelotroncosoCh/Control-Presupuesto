@@ -143,7 +143,7 @@ export default function ConfigurationPage() {
         </nav>
         <div className="sidebar-bottom">
           <div className="method-note"><b>Administración anual</b><span>Copia las cuentas, ajusta sus presupuestos y activa el año cuando corresponda.</span></div>
-          <div className="user-card"><div className="avatar">MT</div><div><b>Mario Troncoso</b><span>Administrador</span></div></div>
+          <div className="user-card"><div className="avatar">MT</div><div><b>Marcelo Troncoso</b><span>Administrador</span></div></div>
         </div>
       </aside>
 

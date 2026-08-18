@@ -270,7 +270,7 @@ export default function MonthlyDetail() {
           </div>
           <div className="user-card">
             <div className="avatar">MT</div>
-            <div><b>Mario Troncoso</b><span>Administrador</span></div>
+            <div><b>Marcelo Troncoso</b><span>Administrador</span></div>
           </div>
         </div>
       </aside>

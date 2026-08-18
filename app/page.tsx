@@ -147,7 +147,7 @@ export default function Home() {
         </nav>
         <div className="sidebar-bottom">
           <div className="method-note"><b>Criterio de registro</b><span>Los gastos se ingresan positivos y se descuentan automáticamente del presupuesto.</span></div>
-          <div className="user-card"><div className="avatar">MT</div><div><b>Mario Troncoso</b><span>Administrador</span></div></div>
+          <div className="user-card"><div className="avatar">MT</div><div><b>Marcelo Troncoso</b><span>Administrador</span></div></div>
         </div>
       </aside>
 
