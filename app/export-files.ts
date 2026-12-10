@@ -371,16 +371,17 @@ export function exportAccountsPdf(year: string, rows: AccountsExportRow[]) {
   const pageHeight = 595;
   const margin = 30;
   const rowHeight = 20;
-  const rowsPerPage = 22;
+  const firstPageRows = 20;
+  const followingPageRows = 24;
   const widths = [300, 110, 110, 110, 75, 77];
   const headers = ["Cuenta", "Presupuesto", "Gastado", "Saldo", "Ejecución", "Estado"];
   const totalBudget = rows.filter((row) => !row.isSalary).reduce((sum, row) => sum + row.budget, 0);
   const totalSpent = rows.filter((row) => !row.isSalary).reduce((sum, row) => sum + row.spent, 0);
   const totalBalance = totalBudget - totalSpent;
-  const pages = Array.from(
-    { length: Math.max(1, Math.ceil(rows.length / rowsPerPage)) },
-    (_, pageIndex) => rows.slice(pageIndex * rowsPerPage, (pageIndex + 1) * rowsPerPage),
-  );
+  const pages: AccountsExportRow[][] = [rows.slice(0, firstPageRows)];
+  for (let start = firstPageRows; start < rows.length; start += followingPageRows) {
+    pages.push(rows.slice(start, start + followingPageRows));
+  }
 
   const contents = pages.map((pageRows, pageIndex) => {
     const commands: string[] = [
@@ -405,9 +406,8 @@ export function exportAccountsPdf(year: string, rows: AccountsExportRow[]) {
 
     let y = pageIndex === 0 ? 446 : 505;
     let x = margin;
-    commands.push("0.09 0.23 0.38 rg");
     for (let index = 0; index < headers.length; index += 1) {
-      commands.push(`${x} ${y} ${widths[index]} 22 re f`);
+      commands.push(`0.09 0.23 0.38 rg ${x} ${y} ${widths[index]} 22 re f`);
       commands.push(`BT /F2 7 Tf 1 1 1 rg ${x + 6} ${y + 8} Td (${pdfText(headers[index])}) Tj ET`);
       x += widths[index];
     }
