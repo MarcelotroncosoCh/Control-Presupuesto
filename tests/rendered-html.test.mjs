@@ -52,3 +52,16 @@ test("allows persistent corrections to imported monthly amounts", async () => {
   assert.match(migration, /CREATE TABLE `monthly_overrides`/);
   assert.match(migration, /monthly_overrides_year_account_month_idx/);
 });
+
+test("exports the dashboard accounts as a PDF report", async () => {
+  const [dashboard, exportsFile] = await Promise.all([
+    readFile(new URL("../app/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/export-files.ts", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(dashboard, /Exportar PDF/);
+  assert.match(dashboard, /exportAccountsPdf/);
+  assert.match(exportsFile, /export function exportAccountsPdf/);
+  assert.match(exportsFile, /reporte-cuentas-\$\{year\}\.pdf/);
+  assert.match(exportsFile, /Presupuesto asignado/);
+});

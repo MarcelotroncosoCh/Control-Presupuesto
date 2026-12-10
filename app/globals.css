@@ -138,6 +138,7 @@ select { border: 0; background: transparent; color: var(--ink); font-weight: 700
 .monthly-filters { display: flex; align-items: center; gap: 10px; }
 .month-filter { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 11px; font-weight: 700; }
 .export-actions { display: flex; gap: 7px; }
+.accounts-heading-actions { display: flex; align-items: center; gap: 9px; }
 .export-button { height: 34px; border: 1px solid var(--line); border-radius: 7px; padding: 0 12px; background: white; color: var(--ink); font-size: 11px; font-weight: 800; }
 .export-button:hover { border-color: #aebbc9; background: #f7f9fc; }
 .excel-button { color: #147a4d; border-color: #b9dbc9; background: #f2fbf6; }
@@ -282,6 +283,8 @@ td:first-child b { color: var(--ink); font-size: 11px; }.code { color: #9ca5b3; 
   .summary-strip { grid-template-columns: 1fr; }
   .summary-operation { min-height: 28px; border: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .search { width: 100%; }.table-heading { align-items: stretch; flex-direction: column; }
+  .accounts-heading-actions { width: 100%; flex-wrap: wrap; }
+  .accounts-heading-actions .search { flex: 1; min-width: 220px; }
   .legend { display: none; }.chart { height: 205px; }.bar-pair { height: 150px; }
   .configuration-summary { grid-template-columns: 1fr; }
   .year-editor-controls { grid-template-columns: 1fr; }

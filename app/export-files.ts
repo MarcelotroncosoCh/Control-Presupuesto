@@ -7,6 +7,17 @@ export type MonthlyExportRow = {
   months: number[];
 };
 
+export type AccountsExportRow = {
+  code: string;
+  name: string;
+  budget: number;
+  spent: number;
+  balance: number;
+  execution: number;
+  status: "En rango" | "Atención" | "Excedido";
+  isSalary: boolean;
+};
+
 const utf8 = new TextEncoder();
 
 function downloadFile(blob: Blob, filename: string) {
@@ -352,5 +363,119 @@ export function exportMonthlyPdf(
   downloadFile(
     new Blob([joinBytes(documentParts)], { type: "application/pdf" }),
     `detalle-mensual-${year}.pdf`,
+  );
+}
+
+export function exportAccountsPdf(year: string, rows: AccountsExportRow[]) {
+  const pageWidth = 842;
+  const pageHeight = 595;
+  const margin = 30;
+  const rowHeight = 20;
+  const rowsPerPage = 22;
+  const widths = [300, 110, 110, 110, 75, 77];
+  const headers = ["Cuenta", "Presupuesto", "Gastado", "Saldo", "Ejecución", "Estado"];
+  const totalBudget = rows.filter((row) => !row.isSalary).reduce((sum, row) => sum + row.budget, 0);
+  const totalSpent = rows.filter((row) => !row.isSalary).reduce((sum, row) => sum + row.spent, 0);
+  const totalBalance = totalBudget - totalSpent;
+  const pages = Array.from(
+    { length: Math.max(1, Math.ceil(rows.length / rowsPerPage)) },
+    (_, pageIndex) => rows.slice(pageIndex * rowsPerPage, (pageIndex + 1) * rowsPerPage),
+  );
+
+  const contents = pages.map((pageRows, pageIndex) => {
+    const commands: string[] = [
+      "0.055 0.102 0.188 rg 0 532 842 63 re f",
+      `BT /F2 18 Tf 1 1 1 rg ${margin} 562 Td (${pdfText(`Cuentas ${year}`)}) Tj ET`,
+      `BT /F1 8 Tf 0.78 0.84 0.91 rg ${margin} 546 Td (${pdfText("Control Presupuestario · Gerencia de Proyectos")}) Tj ET`,
+    ];
+
+    if (pageIndex === 0) {
+      const cards = [
+        ["Presupuesto asignado", shortMoney(totalBudget)],
+        ["Gastado acumulado", shortMoney(totalSpent)],
+        ["Saldo disponible", shortMoney(totalBalance)],
+      ];
+      cards.forEach(([label, value], index) => {
+        const x = margin + index * 260;
+        commands.push(`0.955 0.969 0.988 rg ${x} 479 240 40 re f`);
+        commands.push(`BT /F1 7 Tf 0.36 0.42 0.52 rg ${x + 10} 504 Td (${pdfText(label)}) Tj ET`);
+        commands.push(`BT /F2 11 Tf 0.055 0.102 0.188 rg ${x + 10} 487 Td (${pdfText(`$ ${value}`)}) Tj ET`);
+      });
+    }
+
+    let y = pageIndex === 0 ? 446 : 505;
+    let x = margin;
+    commands.push("0.09 0.23 0.38 rg");
+    for (let index = 0; index < headers.length; index += 1) {
+      commands.push(`${x} ${y} ${widths[index]} 22 re f`);
+      commands.push(`BT /F2 7 Tf 1 1 1 rg ${x + 6} ${y + 8} Td (${pdfText(headers[index])}) Tj ET`);
+      x += widths[index];
+    }
+
+    pageRows.forEach((row, rowIndex) => {
+      y -= rowHeight;
+      if (row.isSalary) commands.push(`0.925 0.945 0.97 rg ${margin} ${y} 782 ${rowHeight} re f`);
+      else if (rowIndex % 2 === 1) commands.push(`0.972 0.978 0.987 rg ${margin} ${y} 782 ${rowHeight} re f`);
+      const accountLabel = row.code ? `${row.name} · ${row.code}` : `${row.name} · Cuenta agrupadora`;
+      const values = [
+        truncate(accountLabel, 54),
+        `$ ${shortMoney(row.budget)}`,
+        `$ ${shortMoney(row.spent)}`,
+        `$ ${shortMoney(row.balance)}`,
+        `${Math.round(row.execution * 100)}%`,
+        row.status,
+      ];
+      x = margin;
+      values.forEach((value, index) => {
+        commands.push(`0.84 G 0.25 w ${x} ${y} ${widths[index]} ${rowHeight} re S`);
+        if (index === 5) {
+          const color = row.status === "Excedido" ? "0.72 0.15 0.15" : row.status === "Atención" ? "0.65 0.39 0.05" : "0.08 0.48 0.3";
+          commands.push(`BT /F2 7 Tf ${color} rg ${x + 6} ${y + 7} Td (${pdfText(value)}) Tj ET`);
+        } else {
+          commands.push(`BT /${row.isSalary && index === 0 ? "F2" : "F1"} 7 Tf 0.12 0.16 0.22 rg ${x + 6} ${y + 7} Td (${pdfText(value)}) Tj ET`);
+        }
+        x += widths[index];
+      });
+    });
+
+    commands.push(`BT /F1 7 Tf 0.4 0.45 0.52 rg ${margin} 18 Td (${pdfText(`Reporte de cuentas · ${rows.length} cuentas`)}) Tj ET`);
+    commands.push(`BT /F1 7 Tf 0.4 0.45 0.52 rg ${pageWidth - 105} 18 Td (Página ${pageIndex + 1} de ${pages.length}) Tj ET`);
+    return commands.join("\n");
+  });
+
+  const objectBodies: Uint8Array[] = [];
+  const pageIds = pages.map((_, index) => 5 + index * 2);
+  objectBodies[1] = winAnsi("<< /Type /Catalog /Pages 2 0 R >>");
+  objectBodies[2] = winAnsi(`<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${pages.length} >>`);
+  objectBodies[3] = winAnsi("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  objectBodies[4] = winAnsi("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  contents.forEach((content, index) => {
+    const pageId = 5 + index * 2;
+    const contentId = pageId + 1;
+    const stream = winAnsi(content);
+    objectBodies[pageId] = winAnsi(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageWidth} ${pageHeight}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>`);
+    objectBodies[contentId] = joinBytes([winAnsi(`<< /Length ${stream.length} >>\nstream\n`), stream, winAnsi("\nendstream")]);
+  });
+
+  const documentParts: Uint8Array[] = [winAnsi("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n")];
+  const offsets = [0];
+  let currentOffset = documentParts[0].length;
+  for (let id = 1; id < objectBodies.length; id += 1) {
+    offsets[id] = currentOffset;
+    const object = joinBytes([winAnsi(`${id} 0 obj\n`), objectBodies[id], winAnsi("\nendobj\n")]);
+    documentParts.push(object);
+    currentOffset += object.length;
+  }
+  const xrefOffset = currentOffset;
+  documentParts.push(winAnsi([
+    `xref\n0 ${objectBodies.length}\n`,
+    "0000000000 65535 f \n",
+    ...offsets.slice(1).map((offset) => `${String(offset).padStart(10, "0")} 00000 n \n`),
+    `trailer\n<< /Size ${objectBodies.length} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`,
+  ].join("")));
+
+  downloadFile(
+    new Blob([joinBytes(documentParts)], { type: "application/pdf" }),
+    `reporte-cuentas-${year}.pdf`,
   );
 }

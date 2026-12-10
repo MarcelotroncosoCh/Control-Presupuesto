@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { budgetHistory, monthNames } from "./budget-data";
 import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry, type MonthlyOverride } from "./budget-types";
+import { exportAccountsPdf, type AccountsExportRow } from "./export-files";
 
 const staticHistory = budgetHistory as unknown as Record<string, readonly BudgetAccount[]>;
 
@@ -94,6 +95,19 @@ export default function Home() {
   const tableRows = accounts.filter((item) =>
     `${item.code} ${item.name}`.toLowerCase().includes(query.toLowerCase()),
   );
+  const accountsExportRows: AccountsExportRow[] = accounts.map((item) => {
+    const execution = item.budget ? item.spent / item.budget : item.spent ? 2 : 0;
+    return {
+      code: item.code,
+      name: item.name,
+      budget: item.budget,
+      spent: item.spent,
+      balance: item.budget - item.spent,
+      execution,
+      status: execution > 1 ? "Excedido" : execution > .85 ? "Atención" : "En rango",
+      isSalary: item.group === "salary",
+    };
+  });
 
   const comparison = years.map((comparisonYear) => {
     const source = (history[comparisonYear] ?? []).filter((item) => item.group !== "salary");
@@ -217,7 +231,10 @@ export default function Home() {
         <section className="panel accounts-panel" id="cuentas">
           <div className="panel-header table-heading">
             <div><h2>Cuentas {year}</h2><p>Desde Sueldos hasta Otros gastos · {accounts.length} cuentas</p></div>
-            <label className="search"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar cuenta o código" /></label>
+            <div className="accounts-heading-actions">
+              <button className="export-button pdf-button" onClick={() => exportAccountsPdf(year, accountsExportRows)}>↓ Exportar PDF</button>
+              <label className="search"><span>⌕</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Buscar cuenta o código" /></label>
+            </div>
           </div>
           <div className="table-scroll">
             <table>
