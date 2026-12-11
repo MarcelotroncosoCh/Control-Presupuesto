@@ -110,12 +110,24 @@ export default function Home() {
   });
 
   const comparison = years.map((comparisonYear) => {
-    const source = (history[comparisonYear] ?? []).filter((item) => item.group !== "salary");
-    const additions = entries.filter((entry) => entry.year === Number(comparisonYear)).reduce((sum, item) => sum + item.amount, 0);
+    const source = (history[comparisonYear] ?? [])
+      .filter((item) => item.group !== "salary" && item.group !== "honorarios_obra")
+      .map((item) => ({ ...item, months: [...item.months] as number[], spent: item.spent }));
+    for (const override of overrides.filter((item) => item.year === Number(comparisonYear))) {
+      const account = source.find((item) => item.name === override.accountName);
+      if (account) account.months[override.month] = override.amount;
+    }
+    for (const account of source) {
+      account.spent = account.months.reduce((sum, value) => sum + value, 0);
+    }
+    for (const entry of entries.filter((item) => item.year === Number(comparisonYear))) {
+      const account = source.find((item) => item.name === entry.accountName);
+      if (account) account.spent += entry.amount;
+    }
     return {
       year: comparisonYear,
       budget: source.reduce((sum, item) => sum + item.budget, 0),
-      spent: source.reduce((sum, item) => sum + item.spent, 0) + additions,
+      spent: source.reduce((sum, item) => sum + item.spent, 0),
     };
   });
   const comparisonMax = Math.max(...comparison.flatMap((item) => [item.budget, item.spent]), 1);
@@ -214,7 +226,7 @@ export default function Home() {
           </article>
 
           <article className="panel history-panel" id="historico">
-            <div className="panel-header"><div><h2>Evolución {years.at(-1)}—{years[0]}</h2><p>Presupuesto comparado con gasto acumulado</p></div></div>
+            <div className="panel-header"><div><h2>Evolución {years.at(-1)}—{years[0]}</h2><p>Presupuesto bajo control comparado con gasto bajo control acumulado</p></div></div>
             <div className="history-bars">
               {comparison.map((item) => (
                 <div className={`history-row ${item.year === year ? "active-year" : ""}`} key={item.year} onClick={() => setYear(item.year)}>
@@ -224,7 +236,7 @@ export default function Home() {
                 </div>
               ))}
             </div>
-            <div className="history-legend"><span><i className="budget-key" />Presupuesto</span><span><i className="spent-key" />Gastado</span></div>
+            <div className="history-legend"><span><i className="budget-key" />Presupuesto bajo control</span><span><i className="spent-key" />Gastado bajo control</span></div>
           </article>
         </section>
 

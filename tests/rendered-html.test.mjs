@@ -77,3 +77,12 @@ test("exports the dashboard accounts as a PDF report", async () => {
   assert.match(exportsFile, /reporte-cuentas-\$\{year\}\.pdf/);
   assert.match(exportsFile, /Presupuesto asignado/);
 });
+
+test("compares controlled budget against controlled spending by year", async () => {
+  const dashboard = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+
+  assert.match(dashboard, /item\.group !== "honorarios_obra"/);
+  assert.match(dashboard, /Presupuesto bajo control comparado con gasto bajo control acumulado/);
+  assert.match(dashboard, /Presupuesto bajo control/);
+  assert.match(dashboard, /Gastado bajo control/);
+});
