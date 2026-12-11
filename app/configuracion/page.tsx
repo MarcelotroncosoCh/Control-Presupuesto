@@ -19,12 +19,15 @@ const staticHistory = budgetHistory as unknown as Record<string, readonly Budget
 
 export default function ConfigurationPage() {
   const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
-  const [activeYear, setActiveYear] = useState(2026);
+  const [activeYear, setActiveYear] = useState<number | null>(2026);
   const [sourceYear, setSourceYear] = useState("2026");
   const [editingYear, setEditingYear] = useState<number | null>(null);
   const [yearValue, setYearValue] = useState(2027);
   const [accounts, setAccounts] = useState<BudgetAccount[]>([]);
   const [saving, setSaving] = useState(false);
+  const [showCloseYear, setShowCloseYear] = useState(false);
+  const [yearToClose, setYearToClose] = useState("2026");
+  const [closing, setClosing] = useState(false);
   const [notice, setNotice] = useState("");
 
   const history = useMemo(
@@ -40,7 +43,7 @@ export default function ConfigurationPage() {
     const response = await fetch("/api/budgets");
     const data = await response.json();
     setCustomYears(data.years ?? []);
-    setActiveYear(data.activeYear ?? 2026);
+    setActiveYear(Object.prototype.hasOwnProperty.call(data, "activeYear") ? data.activeYear : 2026);
     return data.years as BudgetYear[] | undefined;
   }
 
@@ -128,6 +131,33 @@ export default function ConfigurationPage() {
     window.setTimeout(() => setNotice(""), 5000);
   }
 
+  function openCloseYear() {
+    if (activeYear === null) return;
+    setYearToClose(String(activeYear));
+    setShowCloseYear(true);
+  }
+
+  async function closeYear(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const year = Number(yearToClose);
+    setClosing(true);
+    const response = await fetch("/api/budgets", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ year, action: "close" }),
+    });
+    const data = await response.json();
+    setClosing(false);
+    if (!response.ok) {
+      setNotice(data.error ?? "No fue posible cerrar el año.");
+      return;
+    }
+    await loadYears();
+    setShowCloseYear(false);
+    setNotice(`${year} quedó cerrado y disponible como período histórico.`);
+    window.setTimeout(() => setNotice(""), 5000);
+  }
+
   const totalBudget = accounts
     .filter((account) => account.group !== "salary")
     .reduce((sum, account) => sum + account.budget, 0);
@@ -151,13 +181,14 @@ export default function ConfigurationPage() {
         <header className="topbar">
           <div><p className="eyebrow">CONFIGURACIÓN</p><h1>Años y presupuestos</h1><p className="subtitle">Prepara el próximo período sin alterar el histórico</p></div>
           <div className="top-actions">
+            <button className="close-year-button" disabled={activeYear === null} onClick={openCloseYear}>Cerrar año</button>
             <button className="primary-button" onClick={startNewYear}>＋ Crear nuevo año</button>
             <a className="secondary-button page-link-button" href="/">← Volver</a>
           </div>
         </header>
 
         <section className="configuration-summary">
-          <article><span>Año activo</span><strong>{activeYear}</strong><small>Disponible para registrar gastos</small></article>
+          <article><span>Año activo</span><strong>{activeYear ?? "—"}</strong><small>{activeYear === null ? "Activa un período para registrar gastos" : "Disponible para registrar gastos"}</small></article>
           <article><span>Años históricos</span><strong>{years.length}</strong><small>Incluye períodos cerrados y en preparación</small></article>
           <article><span>Próximo sugerido</span><strong>{Math.max(...years.map(Number), 2026) + 1}</strong><small>Copiará las mismas cuentas</small></article>
         </section>
@@ -174,7 +205,7 @@ export default function ConfigurationPage() {
                   <span>{history[year]?.length ?? 0} cuentas</span>
                   <span>{money((history[year] ?? []).filter((account) => account.group !== "salary").reduce((sum, account) => sum + account.budget, 0))}</span>
                   <div className="row-actions">
-                    {custom && <button className="edit-action" onClick={() => startEditYear(custom)}>Editar presupuesto</button>}
+                    {custom && custom.accounts.length > 0 && <button className="edit-action" onClick={() => startEditYear(custom)}>Editar presupuesto</button>}
                     {custom?.status === "draft" && <button className="primary-button compact-button" onClick={() => activateYear(custom.year)}>Activar año</button>}
                   </div>
                 </div>
@@ -210,6 +241,16 @@ export default function ConfigurationPage() {
           </form>
         )}
       </section>
+      {showCloseYear && activeYear !== null && (
+        <div className="modal-backdrop">
+          <form className="modal" onSubmit={closeYear}>
+            <div className="modal-header"><div><p className="eyebrow">CIERRE DE PERÍODO</p><h2>Cerrar año presupuestario</h2><p>El período quedará terminado y pasará a modo histórico de solo lectura.</p></div><button type="button" onClick={() => setShowCloseYear(false)}>×</button></div>
+            <label>Año que deseas cerrar<select value={yearToClose} onChange={(event) => setYearToClose(event.target.value)}><option value={activeYear}>{activeYear}</option></select></label>
+            <div className="close-year-warning"><b>Los datos no se eliminarán</b><span>Se conservarán las cuentas, presupuestos, gastos y reportes. Ya no podrás registrar nuevos gastos hasta activar otro año.</span></div>
+            <div className="modal-actions"><button type="button" className="secondary-button" onClick={() => setShowCloseYear(false)}>Cancelar</button><button className="danger-button" disabled={closing}>{closing ? "Cerrando…" : `Cerrar ${yearToClose}`}</button></div>
+          </form>
+        </div>
+      )}
       {notice && <div className="toast">{notice}</div>}
     </main>
   );

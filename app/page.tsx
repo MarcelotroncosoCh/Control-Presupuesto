@@ -18,7 +18,7 @@ export default function Home() {
   const [entries, setEntries] = useState<ExpenseEntry[]>([]);
   const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
   const [overrides, setOverrides] = useState<MonthlyOverride[]>([]);
-  const [activeYear, setActiveYear] = useState(2026);
+  const [activeYear, setActiveYear] = useState<number | null>(2026);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -30,7 +30,7 @@ export default function Home() {
     ]).then(([expenseData, budgetData, overrideData]) => {
       setEntries(expenseData.entries ?? []);
       setCustomYears(budgetData.years ?? []);
-      setActiveYear(budgetData.activeYear ?? 2026);
+      setActiveYear(Object.prototype.hasOwnProperty.call(budgetData, "activeYear") ? budgetData.activeYear : 2026);
       setOverrides(overrideData.overrides ?? []);
     }).catch(() => setEntries([]));
   }, []);

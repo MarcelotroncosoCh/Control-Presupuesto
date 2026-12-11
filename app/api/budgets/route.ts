@@ -45,7 +45,8 @@ export async function GET() {
           group: account.group,
         })),
     }));
-    const activeYear = years.find((item) => item.status === "active")?.year ?? 2026;
+    const explicitActiveYear = years.find((item) => item.status === "active")?.year;
+    const activeYear = explicitActiveYear ?? (years.some((item) => item.year === 2026) ? null : 2026);
     return Response.json({ years: result, activeYear });
   } catch (error) {
     return Response.json(
@@ -81,6 +82,10 @@ export async function POST(request: Request) {
 
     if (payload.activateNow) {
       await db.update(budgetYears).set({ status: "closed" }).where(eq(budgetYears.status, "active"));
+      if (year !== 2026) {
+        const defaultYear = await db.select({ year: budgetYears.year }).from(budgetYears).where(eq(budgetYears.year, 2026));
+        if (!defaultYear.length) await db.insert(budgetYears).values({ year: 2026, status: "closed" });
+      }
     }
     await db.insert(budgetYears).values({ year, status: payload.activateNow ? "active" : "draft" });
     await db.insert(budgetAccounts).values(accounts.map((account) => ({ year, ...account })));
@@ -98,21 +103,43 @@ export async function PATCH(request: Request) {
   try {
     const payload = (await request.json()) as {
       year?: number;
-      action?: "activate" | "save";
+      action?: "activate" | "close" | "save";
       accounts?: AccountPayload[];
     };
     const year = Math.round(Number(payload.year));
-    if (!Number.isInteger(year) || year < 2027) {
+    if (!Number.isInteger(year) || year < 2026) {
       return Response.json({ error: "El año seleccionado no es válido." }, { status: 400 });
     }
 
     await ensureDbSchema();
     const db = getDb();
-    const existing = await db.select({ year: budgetYears.year }).from(budgetYears).where(eq(budgetYears.year, year));
+    const existing = await db.select({ year: budgetYears.year, status: budgetYears.status }).from(budgetYears).where(eq(budgetYears.year, year));
+
+    if (payload.action === "close") {
+      const isDefaultActiveYear = year === 2026 && !existing.length;
+      if (!isDefaultActiveYear && existing[0]?.status !== "active") {
+        return Response.json({ error: "Solo puedes cerrar el año que está activo." }, { status: 409 });
+      }
+      if (isDefaultActiveYear) {
+        await db.insert(budgetYears).values({ year, status: "closed" });
+      } else {
+        await db.update(budgetYears).set({ status: "closed" }).where(eq(budgetYears.year, year));
+        if (year !== 2026) {
+          const defaultYear = await db.select({ year: budgetYears.year }).from(budgetYears).where(eq(budgetYears.year, 2026));
+          if (!defaultYear.length) await db.insert(budgetYears).values({ year: 2026, status: "closed" });
+        }
+      }
+      return Response.json({ year, status: "closed" });
+    }
+
     if (!existing.length) return Response.json({ error: "El año ya no existe." }, { status: 404 });
 
     if (payload.action === "activate") {
       await db.update(budgetYears).set({ status: "closed" }).where(eq(budgetYears.status, "active"));
+      if (year !== 2026) {
+        const defaultYear = await db.select({ year: budgetYears.year }).from(budgetYears).where(eq(budgetYears.year, 2026));
+        if (!defaultYear.length) await db.insert(budgetYears).values({ year: 2026, status: "closed" });
+      }
       await db.update(budgetYears).set({ status: "active" }).where(eq(budgetYears.year, year));
       return Response.json({ year, status: "active" });
     }

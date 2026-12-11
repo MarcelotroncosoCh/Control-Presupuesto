@@ -55,6 +55,9 @@ h1 { margin: 0; font-size: 29px; letter-spacing: -.7px; }
 .primary-button:hover { background: #1d55d6; }
 .page-link-button { display: inline-flex; align-items: center; text-decoration: none; }
 .secondary-button { color: var(--ink); background: #eef1f5; }
+.close-year-button, .danger-button { border: 1px solid #e5b7b7; border-radius: 8px; height: 40px; padding: 0 16px; background: #fff5f5; color: #b23a3a; font-size: 12px; font-weight: 800; }
+.close-year-button:hover, .danger-button:hover { border-color: #d98f8f; background: #ffebeb; }
+.close-year-button:disabled, .danger-button:disabled { cursor: not-allowed; opacity: .5; }
 .icon-button { width: 40px; padding: 0; border: 1px solid var(--line); background: white; color: #8aa0bd; font-size: 9px; }
 
 .filters { margin: 28px 0 18px; background: white; border: 1px solid var(--line); border-radius: 10px; padding: 11px 14px; display: flex; align-items: center; gap: 10px; box-shadow: 0 3px 10px rgba(35,53,82,.035); }
@@ -220,6 +223,9 @@ td:first-child b { color: var(--ink); font-size: 11px; }.code { color: #9ca5b3; 
 .calculation-note { padding: 11px 13px; background: #f0f6ff; border-radius: 8px; color: #35609e; }
 .calculation-note b, .calculation-note span { display: block; }
 .calculation-note b { font-size: 10px; margin-bottom: 4px; }.calculation-note span { font-size: 9px; line-height: 1.4; }
+.close-year-warning { padding: 13px; border: 1px solid #f0cccc; border-radius: 8px; background: #fff7f7; color: #9f3535; }
+.close-year-warning b, .close-year-warning span { display: block; }
+.close-year-warning b { font-size: 11px; margin-bottom: 5px; }.close-year-warning span { font-size: 10px; line-height: 1.5; }
 .loaded-amount-breakdown { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 15px; }
 .loaded-amount-breakdown > div { padding: 11px; border: 1px solid var(--line); border-radius: 8px; background: #f8fafc; }
 .loaded-amount-breakdown span, .loaded-amount-breakdown b { display: block; }

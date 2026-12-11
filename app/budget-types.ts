@@ -36,11 +36,13 @@ export type MonthlyOverride = {
 
 export function customYearsToHistory(years: BudgetYear[]) {
   return Object.fromEntries(
-    years.map((item) => [String(item.year), item.accounts]),
+    years
+      .filter((item) => item.accounts.length > 0)
+      .map((item) => [String(item.year), item.accounts]),
   ) as Record<string, BudgetAccount[]>;
 }
 
-export function getYearStatus(year: number, customYears: BudgetYear[], activeYear: number) {
+export function getYearStatus(year: number, customYears: BudgetYear[], activeYear: number | null) {
   const custom = customYears.find((item) => item.year === year);
   if (custom) return custom.status;
   return year === activeYear ? "active" : "closed";

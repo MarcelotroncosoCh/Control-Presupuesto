@@ -31,7 +31,7 @@ export default function MonthlyDetail() {
   const [entries, setEntries] = useState<ExpenseEntry[]>([]);
   const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
   const [overrides, setOverrides] = useState<MonthlyOverride[]>([]);
-  const [activeYear, setActiveYear] = useState(2026);
+  const [activeYear, setActiveYear] = useState<number | null>(2026);
   const [showForm, setShowForm] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
   const [editingLoadedAmount, setEditingLoadedAmount] = useState<LoadedAmountEdit | null>(null);
@@ -47,7 +47,7 @@ export default function MonthlyDetail() {
     ]).then(([expenseData, budgetData, overrideData]) => {
       setEntries(expenseData.entries ?? []);
       setCustomYears(budgetData.years ?? []);
-      setActiveYear(budgetData.activeYear ?? 2026);
+      setActiveYear(Object.prototype.hasOwnProperty.call(budgetData, "activeYear") ? budgetData.activeYear : 2026);
       setOverrides(overrideData.overrides ?? []);
     }).catch(() => setEntries([]));
   }, []);

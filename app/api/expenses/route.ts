@@ -1,6 +1,6 @@
 import { desc, eq } from "drizzle-orm";
 import { ensureDbSchema, getDb } from "../../../db";
-import { expenseEntries } from "../../../db/schema";
+import { budgetYears, expenseEntries } from "../../../db/schema";
 
 export async function GET() {
   try {
@@ -37,6 +37,12 @@ export async function POST(request: Request) {
 
     await ensureDbSchema();
     const db = getDb();
+    const configuredYears = await db.select({ year: budgetYears.year, status: budgetYears.status }).from(budgetYears);
+    const explicitActiveYear = configuredYears.find((item) => item.status === "active")?.year;
+    const currentActiveYear = explicitActiveYear ?? (configuredYears.some((item) => item.year === 2026) ? null : 2026);
+    if (year !== currentActiveYear) {
+      return Response.json({ error: "El año está cerrado. Activa un período antes de registrar nuevos gastos." }, { status: 409 });
+    }
     const [entry] = await db
       .insert(expenseEntries)
       .values({ year, month, accountName, amount, note })

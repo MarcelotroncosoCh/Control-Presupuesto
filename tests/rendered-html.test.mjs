@@ -13,6 +13,8 @@ test("includes the annual budget administration workflow", async () => {
   assert.match(configuration, /Copiar cuentas desde/);
   assert.match(configuration, /En preparación/);
   assert.match(configuration, /Activar año/);
+  assert.match(configuration, /Cerrar año/);
+  assert.match(configuration, /action: "close"/);
   assert.match(dashboard, /customYearsToHistory/);
   assert.match(detail, /customYearsToHistory/);
   assert.match(dashboard, /year: Number\(year\)/);
@@ -33,7 +35,17 @@ test("persists configurable years and budgets in D1", async () => {
   assert.match(migration, /CREATE TABLE `budget_accounts`/);
   assert.match(budgetRoute, /"draft"/);
   assert.match(budgetRoute, /action === "activate"/);
+  assert.match(budgetRoute, /action === "close"/);
+  assert.match(budgetRoute, /status: "closed"/);
   assert.match(database, /CREATE TABLE IF NOT EXISTS budget_years/);
+});
+
+test("blocks new expenses after the active year is closed", async () => {
+  const expensesRoute = await readFile(new URL("../app/api/expenses/route.ts", import.meta.url), "utf8");
+
+  assert.match(expensesRoute, /currentActiveYear/);
+  assert.match(expensesRoute, /El año está cerrado/);
+  assert.match(expensesRoute, /status: 409/);
 });
 
 test("allows persistent corrections to imported monthly amounts", async () => {
