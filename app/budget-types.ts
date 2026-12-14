@@ -34,6 +34,16 @@ export type MonthlyOverride = {
   updatedAt: string;
 };
 
+export type MonthlyImport = {
+  id: number;
+  year: number;
+  month: number;
+  fileName: string;
+  rowCount: number;
+  totalAmount: number;
+  importedAt: string;
+};
+
 export function customYearsToHistory(years: BudgetYear[]) {
   return Object.fromEntries(
     years

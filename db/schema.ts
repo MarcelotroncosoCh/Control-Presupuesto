@@ -52,3 +52,32 @@ export const monthlyOverrides = sqliteTable(
     ),
   ],
 );
+
+export const monthlyImports = sqliteTable(
+  "monthly_imports",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    year: integer("year").notNull(),
+    month: integer("month").notNull(),
+    fileName: text("file_name").notNull(),
+    rowCount: integer("row_count").notNull().default(0),
+    totalAmount: integer("total_amount").notNull().default(0),
+    importedAt: text("imported_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  },
+  (table) => [
+    uniqueIndex("monthly_imports_year_month_idx").on(table.year, table.month),
+  ],
+);
+
+export const monthlyImportRows = sqliteTable(
+  "monthly_import_rows",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    importId: integer("import_id").notNull(),
+    accountName: text("account_name").notNull(),
+    amount: integer("amount").notNull(),
+  },
+  (table) => [
+    uniqueIndex("monthly_import_rows_import_account_idx").on(table.importId, table.accountName),
+  ],
+);

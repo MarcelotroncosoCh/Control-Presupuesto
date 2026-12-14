@@ -86,3 +86,27 @@ test("compares controlled budget against controlled spending by year", async () 
   assert.match(dashboard, /Presupuesto bajo control/);
   assert.match(dashboard, /Gastado bajo control/);
 });
+
+test("imports monthly account analysis with preview and duplicate protection", async () => {
+  const [detail, parser, route, schema, migration] = await Promise.all([
+    readFile(new URL("../app/detalle-mensual/page.tsx", import.meta.url), "utf8"),
+    readFile(new URL("../app/import-analysis.ts", import.meta.url), "utf8"),
+    readFile(new URL("../app/api/imports/route.ts", import.meta.url), "utf8"),
+    readFile(new URL("../db/schema.ts", import.meta.url), "utf8"),
+    readFile(new URL("../drizzle/0003_brainy_crusher_hogan.sql", import.meta.url), "utf8"),
+  ]);
+
+  assert.match(detail, /Importar análisis de cuenta/);
+  assert.match(detail, /Cargo a honorarios obra queda manual/);
+  assert.match(detail, /Reemplazar mes/);
+  assert.match(parser, /310101001/);
+  assert.match(parser, /310402002/);
+  assert.match(parser, /Math\.abs/);
+  assert.match(route, /group !== "honorarios_obra"/);
+  assert.match(route, /requiresReplace/);
+  assert.match(route, /sourceAmount/);
+  assert.match(schema, /monthlyImports/);
+  assert.match(schema, /monthlyImportRows/);
+  assert.match(migration, /CREATE TABLE `monthly_imports`/);
+  assert.match(migration, /monthly_imports_year_month_idx/);
+});

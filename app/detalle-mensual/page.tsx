@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { budgetHistory, monthNames } from "../budget-data";
-import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry, type MonthlyOverride } from "../budget-types";
+import { customYearsToHistory, getYearStatus, type BudgetAccount, type BudgetYear, type ExpenseEntry, type MonthlyImport, type MonthlyOverride } from "../budget-types";
 import { exportMonthlyExcel, exportMonthlyPdf, type MonthlyExportRow } from "../export-files";
+import { parseAnalysisWorkbook, type AnalysisSourceRow } from "../import-analysis";
 
 const staticHistory = budgetHistory as unknown as Record<string, readonly BudgetAccount[]>;
 
@@ -15,6 +16,16 @@ type LoadedAmountEdit = {
   originalAmount: number;
   loadedAmount: number;
   addedAmount: number;
+};
+
+type ImportPreview = {
+  fileName: string;
+  year: number;
+  month: number;
+  monthName: string;
+  rows: AnalysisSourceRow[];
+  matched: Array<AnalysisSourceRow & { accountName: string }>;
+  ignored: Array<AnalysisSourceRow & { reason: string }>;
 };
 
 const money = (value: number) =>
@@ -31,6 +42,7 @@ export default function MonthlyDetail() {
   const [entries, setEntries] = useState<ExpenseEntry[]>([]);
   const [customYears, setCustomYears] = useState<BudgetYear[]>([]);
   const [overrides, setOverrides] = useState<MonthlyOverride[]>([]);
+  const [imports, setImports] = useState<MonthlyImport[]>([]);
   const [activeYear, setActiveYear] = useState<number | null>(2026);
   const [showForm, setShowForm] = useState(false);
   const [editingEntry, setEditingEntry] = useState<ExpenseEntry | null>(null);
@@ -38,17 +50,24 @@ export default function MonthlyDetail() {
   const [saving, setSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
+  const [showImport, setShowImport] = useState(false);
+  const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
+  const [importError, setImportError] = useState("");
+  const [importConflict, setImportConflict] = useState(false);
+  const [importing, setImporting] = useState(false);
 
   useEffect(() => {
     Promise.all([
       fetch("/api/expenses").then((response) => response.json()),
       fetch("/api/budgets").then((response) => response.json()),
       fetch("/api/monthly-overrides").then((response) => response.json()),
-    ]).then(([expenseData, budgetData, overrideData]) => {
+      fetch("/api/imports").then((response) => response.json()),
+    ]).then(([expenseData, budgetData, overrideData, importData]) => {
       setEntries(expenseData.entries ?? []);
       setCustomYears(budgetData.years ?? []);
       setActiveYear(Object.prototype.hasOwnProperty.call(budgetData, "activeYear") ? budgetData.activeYear : 2026);
       setOverrides(overrideData.overrides ?? []);
+      setImports(importData.imports ?? []);
     }).catch(() => setEntries([]));
   }, []);
 
@@ -110,10 +129,84 @@ export default function MonthlyDetail() {
     balance: item.budget - item.spent,
     months: item.months,
   }));
+  const selectedYearImports = imports.filter((item) => item.year === Number(year));
 
   function openNewEntry() {
     setEditingEntry(null);
     setShowForm(true);
+  }
+
+  function openImportFile() {
+    setImportPreview(null);
+    setImportError("");
+    setImportConflict(false);
+    setShowImport(true);
+  }
+
+  async function inspectImportFile(file: File | undefined) {
+    if (!file) return;
+    setImportPreview(null);
+    setImportError("");
+    setImportConflict(false);
+    try {
+      const workbook = await parseAnalysisWorkbook(file);
+      if (workbook.year !== Number(year)) {
+        throw new Error(`El archivo corresponde a ${workbook.year}, pero estás viendo el año ${year}.`);
+      }
+      const duplicate = workbook.rows.find((row, index) => workbook.rows.findIndex((item) => item.code === row.code) !== index);
+      if (duplicate) throw new Error(`El código ${duplicate.code} aparece más de una vez en el archivo.`);
+
+      const matched: ImportPreview["matched"] = [];
+      const ignored: ImportPreview["ignored"] = [];
+      for (const row of workbook.rows) {
+        const account = accounts.find((item) => item.code === row.code);
+        if (!account) ignored.push({ ...row, reason: "El código no existe en este año" });
+        else if (account.group === "honorarios_obra") ignored.push({ ...row, reason: "Se mantiene como ingreso manual" });
+        else if (account.group === "salary") ignored.push({ ...row, reason: "Es una cuenta agrupadora" });
+        else matched.push({ ...row, accountName: account.name });
+      }
+      if (!matched.length) throw new Error("El archivo no contiene cuentas que puedan importarse automáticamente.");
+      setImportPreview({ fileName: file.name, ...workbook, matched, ignored });
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : "No fue posible revisar el archivo.");
+    }
+  }
+
+  async function saveImport(replace = false) {
+    if (!importPreview) return;
+    setImporting(true);
+    setImportError("");
+    const response = await fetch("/api/imports", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        year: importPreview.year,
+        month: importPreview.month,
+        fileName: importPreview.fileName,
+        replace,
+        rows: importPreview.rows,
+      }),
+    });
+    const data = await response.json();
+    setImporting(false);
+    if (!response.ok) {
+      setImportError(data.error ?? "No fue posible importar el archivo.");
+      setImportConflict(Boolean(data.requiresReplace));
+      return;
+    }
+    setOverrides((current) => [
+      ...current.filter((item) => !(item.year === importPreview.year && item.month === importPreview.month)),
+      ...(data.overrides ?? []),
+    ]);
+    setImports((current) => [
+      ...current.filter((item) => !(item.year === data.import.year && item.month === data.import.month)),
+      data.import,
+    ]);
+    setShowImport(false);
+    setImportPreview(null);
+    setImportConflict(false);
+    setNotice(`${importPreview.monthName} ${importPreview.year} fue importado correctamente.`);
+    window.setTimeout(() => setNotice(""), 5000);
   }
 
   function openEditEntry(entry: ExpenseEntry) {
@@ -283,6 +376,7 @@ export default function MonthlyDetail() {
             <p className="subtitle">Detalle mensual independiente del dashboard principal</p>
           </div>
           <div className="top-actions">
+            {isActiveYear && <button className="secondary-button import-button" onClick={openImportFile}>Importar Excel</button>}
             {isActiveYear && <button className="primary-button" onClick={openNewEntry}>＋ Registrar gasto</button>}
             <a className="primary-button page-link-button" href="/">← Volver al dashboard</a>
           </div>
@@ -458,6 +552,82 @@ export default function MonthlyDetail() {
           )}
         </section>}
       </section>
+
+      {showImport && <div className="modal-backdrop" onMouseDown={() => !importing && setShowImport(false)}>
+        <div className="modal import-modal" role="dialog" aria-modal="true" aria-labelledby="import-title" onMouseDown={(event) => event.stopPropagation()}>
+          <div className="modal-header">
+            <div>
+              <p className="eyebrow">IMPORTACIÓN AUTOMÁTICA</p>
+              <h2 id="import-title">Importar análisis de cuenta</h2>
+              <p>Selecciona el Excel del mes. Primero podrás revisar las cuentas y montos antes de guardarlos.</p>
+            </div>
+            <button type="button" disabled={importing} onClick={() => setShowImport(false)}>×</button>
+          </div>
+
+          <label className="import-file-field">Archivo Excel (.xlsx)
+            <input
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              disabled={importing}
+              onChange={(event) => inspectImportFile(event.target.files?.[0])}
+            />
+          </label>
+
+          {importError && <div className={importConflict ? "import-alert conflict" : "import-alert"}>
+            <b>{importConflict ? "El mes ya tiene información" : "Revisa el archivo"}</b>
+            <span>{importError}</span>
+          </div>}
+
+          {!importPreview && !importError && <div className="import-empty-state">
+            <b>La aplicación comprobará automáticamente</b>
+            <span>Mes y año, códigos de cuenta, columna Total y posibles duplicados.</span>
+            {selectedYearImports.length > 0 && <small>{selectedYearImports.length} meses de {year} ya fueron importados desde Excel.</small>}
+          </div>}
+
+          {importPreview && <>
+            <div className="import-summary-grid">
+              <div><span>Período detectado</span><b>{importPreview.monthName} {importPreview.year}</b></div>
+              <div><span>Cuentas a cargar</span><b>{importPreview.matched.length}</b></div>
+              <div><span>Total normalizado</span><b>{money(importPreview.matched.reduce((sum, item) => sum + item.amount, 0))}</b></div>
+            </div>
+            <div className="import-rule-note">
+              <b>Regla aplicada</b>
+              <span>Los valores negativos se convierten en gastos positivos. Honorarios se carga si aparece; Cargo a honorarios obra queda manual.</span>
+            </div>
+            <div className="import-preview-table">
+              <table>
+                <thead><tr><th>Código</th><th>Cuenta en la página</th><th>Total del archivo</th><th>Monto a cargar</th></tr></thead>
+                <tbody>
+                  {importPreview.matched.map((item) => (
+                    <tr key={item.code}>
+                      <td>{item.code}</td>
+                      <td><b>{item.accountName}</b><span>{item.sourceName !== item.accountName ? `En archivo: ${item.sourceName}` : "Coincidencia exacta"}</span></td>
+                      <td className={item.sourceAmount < 0 ? "source-negative" : ""}>{money(item.sourceAmount)}</td>
+                      <td><b>{money(item.amount)}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {importPreview.ignored.length > 0 && <details className="ignored-import-rows">
+              <summary>{importPreview.ignored.length} cuentas no se cargarán automáticamente</summary>
+              {importPreview.ignored.map((item) => <p key={`${item.code}-${item.row}`}><b>{item.code} · {item.sourceName}</b><span>{item.reason}</span></p>)}
+            </details>}
+          </>}
+
+          <div className="modal-actions">
+            <button type="button" className="secondary-button" disabled={importing} onClick={() => setShowImport(false)}>Cancelar</button>
+            {importPreview && <button
+              type="button"
+              className={importConflict ? "replace-import-button" : "primary-button"}
+              disabled={importing}
+              onClick={() => saveImport(importConflict)}
+            >
+              {importing ? "Guardando…" : importConflict ? "Reemplazar mes" : `Importar ${importPreview.monthName}`}
+            </button>}
+          </div>
+        </div>
+      </div>}
 
       {showForm && <div className="modal-backdrop" onMouseDown={() => setShowForm(false)}>
         <form key={editingEntry?.id ?? "new"} className="modal" onSubmit={saveExpense} onMouseDown={(event) => event.stopPropagation()}>

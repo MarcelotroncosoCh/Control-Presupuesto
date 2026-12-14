@@ -56,5 +56,26 @@ export async function ensureDbSchema() {
     env.DB.prepare(
       "CREATE UNIQUE INDEX IF NOT EXISTS monthly_overrides_year_account_month_idx ON monthly_overrides (year, account_name, month)",
     ),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS monthly_imports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      file_name TEXT NOT NULL,
+      row_count INTEGER DEFAULT 0 NOT NULL,
+      total_amount INTEGER DEFAULT 0 NOT NULL,
+      imported_at TEXT DEFAULT CURRENT_TIMESTAMP NOT NULL
+    )`),
+    env.DB.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS monthly_imports_year_month_idx ON monthly_imports (year, month)",
+    ),
+    env.DB.prepare(`CREATE TABLE IF NOT EXISTS monthly_import_rows (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      import_id INTEGER NOT NULL,
+      account_name TEXT NOT NULL,
+      amount INTEGER NOT NULL
+    )`),
+    env.DB.prepare(
+      "CREATE UNIQUE INDEX IF NOT EXISTS monthly_import_rows_import_account_idx ON monthly_import_rows (import_id, account_name)",
+    ),
   ]);
 }
